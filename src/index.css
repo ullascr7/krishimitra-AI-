@@ -1,0 +1,185 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", "Noto Sans Devanagari", "Noto Sans Kannada", system-ui, sans-serif;
+  --font-sans: "DM Sans", "Noto Sans Devanagari", "Noto Sans Kannada", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-farm-green: #0D6B2E;
+  --color-farm-green-dark: #0A5424;
+  --color-mint-card: #EBF7EC;
+  --color-mint-border: #CDE7D0;
+  --color-emerald-deep: #0F2A1D;
+  --color-emerald-surface: #153827;
+  --color-emerald-soft: #ECFDF3;
+  --color-sprout: #22C55E;
+  --color-sprout-dark: #16A34A;
+  --color-amber-harvest: #F59E0B;
+  --color-amber-dark: #B45309;
+  --color-canvas: #F5F8F5;
+  --color-ink: #0F172A;
+}
+
+@layer base {
+  html, body {
+    font-family: var(--font-sans);
+    background-color: #F5F8F5;
+    color: #0F172A;
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Clean crisp card surfaces matching the friendly farmer app style */
+.glass-panel {
+  background: #FFFFFF;
+  border: 1px solid rgba(13, 107, 46, 0.08);
+  box-shadow: 0 2px 10px rgba(15, 42, 29, 0.045);
+}
+
+.farmer-feature-card {
+  background: #FFFFFF;
+  border: 1px solid rgba(13, 107, 46, 0.08);
+  box-shadow: 0 3px 14px rgba(15, 42, 29, 0.055);
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.farmer-feature-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 22px rgba(13, 107, 46, 0.11);
+  border-color: rgba(13, 107, 46, 0.22);
+}
+
+.farmer-feature-card:active {
+  transform: translateY(0);
+}
+
+/* Smooth left-to-right white melt on feature card photography */
+.card-photo-fade {
+  background: linear-gradient(
+    to right,
+    #FFFFFF 0%,
+    rgba(255, 255, 255, 0.94) 14%,
+    rgba(255, 255, 255, 0.55) 30%,
+    rgba(255, 255, 255, 0) 56%
+  );
+}
+
+/* Soft curved bottom green edge shadow */
+.farm-header-shadow {
+  box-shadow: 0 6px 20px rgba(10, 84, 36, 0.16);
+}
+
+/* Floating sprout bot button */
+.sprout-bot-fab {
+  background: radial-gradient(circle at 30% 25%, #B8EE54 0%, #6CD02C 55%, #22A83B 100%);
+  box-shadow: 0 8px 22px rgba(22, 163, 74, 0.38), inset 0 2px 3px rgba(255, 255, 255, 0.45);
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s ease;
+}
+
+.sprout-bot-fab:hover {
+  transform: translateY(-2px) scale(1.04);
+  box-shadow: 0 12px 26px rgba(22, 163, 74, 0.46), inset 0 2px 4px rgba(255, 255, 255, 0.5);
+}
+
+/* Custom precision range slider */
+input[type="range"].agri-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #16A34A var(--range-progress, 50%), #DCE6DD var(--range-progress, 50%));
+  outline: none;
+  cursor: pointer;
+}
+
+input[type="range"].agri-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background: #0D6B2E;
+  border: 3px solid #FFFFFF;
+  box-shadow: 0 1px 5px rgba(13, 107, 46, 0.35);
+  transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+input[type="range"].agri-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+}
+
+input[type="range"].agri-slider::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background: #0D6B2E;
+  border: 3px solid #FFFFFF;
+  box-shadow: 0 1px 5px rgba(13, 107, 46, 0.35);
+  transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+input[type="range"].agri-slider:focus-visible {
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.25);
+}
+
+/* Leaf scanner sweep animation */
+@keyframes scan-sweep {
+  0% { transform: translateY(0%); opacity: 0.9; }
+  50% { transform: translateY(250px); opacity: 1; }
+  100% { transform: translateY(0%); opacity: 0.9; }
+}
+
+.animate-scan-sweep {
+  animation: scan-sweep 2.1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+/* Pulsing farm marker inside scatter plot */
+@keyframes farm-ping {
+  0% { transform: scale(1); opacity: 0.75; }
+  70% { transform: scale(2.2); opacity: 0; }
+  100% { transform: scale(2.2); opacity: 0; }
+}
+
+.farm-marker-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: farm-ping 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-scan-sweep,
+  .farm-marker-ring {
+    animation: none !important;
+  }
+  * {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  @page { size: A4; margin: 14mm; }
+  body {
+    background: #FFFFFF !important;
+    color: #0F172A !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  .no-print { display: none !important; }
+  .print-only { display: block !important; }
+}
+
+.print-only { display: none; }
+
+::-webkit-scrollbar { width: 7px; height: 7px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(13, 107, 46, 0.18); border-radius: 9999px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(13, 107, 46, 0.32); }

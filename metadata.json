@@ -1,0 +1,6 @@
+{
+  "name": "KisanMitra AI — Smart Crop Health & Agricultural Advisory",
+  "description": "Precision agriculture advisory dashboard featuring real-time yield simulation, crop condition & leaf disease diagnostics, farm clustering, ML performance lab, and Gemini-powered multilingual advisory.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
