@@ -34,12 +34,16 @@ import type {
   CropType,
   FarmInputs,
   Language,
+  LiveLocation,
+  LiveWeatherInfo,
   YieldPrediction,
 } from '../types/agri';
 import { CROP_SPECS, formatCropLabel, HERO_BANNER_URL, MAIN_CROPS } from '../data/agriData';
 import { buildLocalizedAdvisory, I18N, type Translations } from '../data/i18n';
+import { reverseGeocodeDetails } from '../services/weatherApi';
 import { YieldGauge } from './YieldGauge';
 import { stopAllSpeech, VoiceReaderButton } from './VoiceReaderButton';
+import { LiveFarmMap } from './LiveFarmMap';
 
 interface AdvisoryHubProps {
   inputs: FarmInputs;
@@ -53,6 +57,9 @@ interface AdvisoryHubProps {
   t: Translations;
   onOpenClusterTab: () => void;
   onOpenLocationPicker: () => void;
+  liveLocation: LiveLocation;
+  liveWeather: LiveWeatherInfo | null;
+  onSelectLocation: (loc: LiveLocation) => void;
 }
 
 const FRIENDLY_CLUSTER_NAME: Record<ClusterId, string> = {
@@ -199,11 +206,39 @@ export function AdvisoryHub({
   t,
   onOpenClusterTab,
   onOpenLocationPicker,
+  liveLocation,
+  liveWeather,
+  onSelectLocation,
 }: AdvisoryHubProps) {
   const [showExactSliders, setShowExactSliders] = useState(false);
   const [limitationsOpen, setLimitationsOpen] = useState(false);
   const [voiceLang, setVoiceLang] = useState<Language>(language);
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
+  const [pinningMap, setPinningMap] = useState(false);
+
+  const handleMapTap = async (lat: number, lng: number) => {
+    setPinningMap(true);
+    onSelectLocation({
+      name: `${lat.toFixed(3)}°N, ${lng.toFixed(3)}°E`,
+      latitude: lat,
+      longitude: lng,
+      isLiveGps: true,
+    });
+    try {
+      const details = await reverseGeocodeDetails(lat, lng);
+      onSelectLocation({
+        name: details.name,
+        village: details.village,
+        district: details.district,
+        state: details.state,
+        latitude: lat,
+        longitude: lng,
+        isLiveGps: true,
+      });
+    } finally {
+      setPinningMap(false);
+    }
+  };
 
   useEffect(() => {
     setVoiceLang(language);
@@ -476,7 +511,7 @@ export function AdvisoryHub({
 
             <div>
               <span className="block text-xs font-semibold text-slate-600 mb-1.5">
-                {t.region} (Live GPS or Any Place)
+                {t.region} (Village, District &amp; State)
               </span>
               <button
                 type="button"
@@ -485,10 +520,48 @@ export function AdvisoryHub({
               >
                 <span className="inline-flex items-center gap-2 min-w-0">
                   <MapPin className="w-4 h-4 text-[#0D6B2E] shrink-0" />
-                  <span className="truncate text-[#0F172A]">{inputs.region}</span>
+                  <span className="truncate text-[#0F172A]">{liveLocation.name || inputs.region}</span>
                 </span>
                 <span className="text-[11px] font-bold text-[#0D6B2E] shrink-0">Change</span>
               </button>
+            </div>
+          </div>
+
+          {/* Live Interactive Farm Map inside Farm Check */}
+          <div className="space-y-1.5">
+            <LiveFarmMap
+              location={liveLocation}
+              weather={liveWeather}
+              heightClass="h-[220px] sm:h-[250px]"
+              interactivePin={true}
+              onMapClick={(lat, lng) => void handleMapTap(lat, lng)}
+            />
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 px-0.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {liveLocation.village && (
+                  <span className="px-2 py-0.5 rounded-full bg-[#EBF7EC] text-[#0D6B2E] font-bold">
+                    {liveLocation.village}
+                  </span>
+                )}
+                {liveLocation.district && (
+                  <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold">
+                    {liveLocation.district}
+                  </span>
+                )}
+                {liveLocation.state && (
+                  <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold">
+                    {liveLocation.state}
+                  </span>
+                )}
+                {!liveLocation.village && !liveLocation.district && !liveLocation.state && (
+                  <span>
+                    {pinningMap ? 'Updating village & district...' : 'Tap the map or Change to pick village, district & state'}
+                  </span>
+                )}
+              </div>
+              <span className="tabular-nums shrink-0 font-medium text-slate-600">
+                {liveLocation.latitude.toFixed(4)}°N, {liveLocation.longitude.toFixed(4)}°E
+              </span>
             </div>
           </div>
 

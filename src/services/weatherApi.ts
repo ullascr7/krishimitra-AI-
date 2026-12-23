@@ -1,8 +1,12 @@
 import type { LiveLocation, LiveWeatherInfo } from '../types/agri';
+import { formatVillageDistrictState } from '../data/indiaLocations';
 
 export interface PlaceSearchResult {
   id: string;
   name: string;
+  village?: string;
+  district?: string;
+  state?: string;
   admin1?: string;
   country?: string;
   displayName: string;
@@ -17,9 +21,9 @@ export function describeWeatherCode(code: number): string {
   if (code === 3) return 'Cloudy';
   if (code === 45 || code === 48) return 'Fog / Mist';
   if (code >= 51 && code <= 55) return 'Light Drizzle';
-  if (code === 56 || code === 57) return 'Freezing Drizzle';
+  if (code >= 56 && code <= 57) return 'Freezing Drizzle';
   if (code >= 61 && code <= 65) return 'Rain';
-  if (code === 66 || code === 67) return 'Heavy Rain';
+  if (code >= 66 && code <= 67) return 'Heavy Rain';
   if (code >= 71 && code <= 77) return 'Snow / Hail';
   if (code >= 80 && code <= 82) return 'Rain Showers';
   if (code >= 85 && code <= 86) return 'Heavy Showers';
@@ -32,74 +36,224 @@ export function isRainyWeatherCode(code: number): boolean {
 }
 
 /**
- * Search any village, town, taluk, district, or city using Open-Meteo's free Geocoding API (no key needed).
+ * Clean up district/state suffixes like "Mysuru District" -> "Mysuru".
  */
-export async function searchPlaces(query: string): Promise<PlaceSearchResult[]> {
-  const clean = query.trim();
-  if (clean.length < 2) return [];
-
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 6000);
-  try {
-    const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(clean)}&count=8&language=en&format=json`;
-    const res = await fetch(url, { signal: controller.signal });
-    if (!res.ok) return [];
-    const data = await res.json();
-    if (!Array.isArray(data?.results)) return [];
-
-    return data.results.map(
-      (item: {
-        id?: number;
-        name: string;
-        admin1?: string;
-        country?: string;
-        latitude: number;
-        longitude: number;
-      }) => {
-        const parts = [item.name];
-        if (item.admin1 && item.admin1 !== item.name) parts.push(item.admin1);
-        else if (item.country) parts.push(item.country);
-        return {
-          id: `${item.id ?? `${item.latitude}-${item.longitude}`}`,
-          name: item.name,
-          admin1: item.admin1,
-          country: item.country,
-          displayName: parts.join(', '),
-          latitude: Number(item.latitude),
-          longitude: Number(item.longitude),
-        };
-      }
-    );
-  } catch {
-    return [];
-  } finally {
-    window.clearTimeout(timer);
-  }
+function cleanPlacePart(raw?: string): string {
+  if (!raw) return '';
+  return raw
+    .replace(/\s+district$/i, '')
+    .replace(/\s+taluk$/i, '')
+    .replace(/\s+tehsil$/i, '')
+    .trim();
 }
 
 /**
- * Reverse-geocode live GPS lat/lng to a friendly town/city + state name (free, no key).
+ * Search any Indian village, town, taluk, district, or state.
+ * Uses OpenStreetMap Nominatim (great for small Indian villages with full village/district/state)
+ * and falls back to Open-Meteo Geocoding if needed.
  */
-export async function reverseGeocode(lat: number, lon: number): Promise<string> {
+export async function searchPlaces(
+  query: string,
+  options?: { district?: string; state?: string }
+): Promise<PlaceSearchResult[]> {
+  const clean = query.trim();
+  const contextDistrict = options?.district?.trim() ?? '';
+  const contextState = options?.state?.trim() ?? '';
+  const composedQuery = [clean, contextDistrict, contextState].filter(Boolean).join(', ');
+
+  if (composedQuery.length < 2) return [];
+
   const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 6000);
+  const timer = window.setTimeout(() => controller.abort(), 7000);
+
+  const results: PlaceSearchResult[] = [];
+  const seenKeys = new Set<string>();
+
+  const pushUnique = (item: PlaceSearchResult) => {
+    const k = `${item.displayName.toLowerCase()}|${item.latitude.toFixed(2)}|${item.longitude.toFixed(2)}`;
+    if (seenKeys.has(k)) return;
+    seenKeys.add(k);
+    results.push(item);
+  };
+
+  // 1. OpenStreetMap Nominatim — strongest coverage for Indian villages + district + state
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&countrycodes=in&limit=8&q=${encodeURIComponent(composedQuery)}`;
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: { Accept: 'application/json' },
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data)) {
+        for (const item of data) {
+          const addr = item?.address ?? {};
+          const village = cleanPlacePart(
+            addr.village ||
+              addr.hamlet ||
+              addr.town ||
+              addr.suburb ||
+              addr.city ||
+              addr.municipality ||
+              addr.county ||
+              item?.name
+          );
+          const district = cleanPlacePart(
+            addr.state_district || addr.district || addr.county || contextDistrict
+          );
+          const state = cleanPlacePart(addr.state || contextState);
+          const displayName =
+            formatVillageDistrictState(village, district, state) ||
+            String(item?.display_name ?? '').split(',').slice(0, 3).join(', ');
+
+          const lat = Number(item?.lat);
+          const lon = Number(item?.lon);
+          if (!Number.isFinite(lat) || !Number.isFinite(lon) || !displayName) continue;
+
+          pushUnique({
+            id: `osm-${item?.place_id ?? `${lat}-${lon}`}`,
+            name: village || district || state,
+            village: village || undefined,
+            district: district || undefined,
+            state: state || undefined,
+            admin1: state || undefined,
+            country: 'India',
+            displayName,
+            latitude: lat,
+            longitude: lon,
+          });
+        }
+      }
+    }
+  } catch {
+    // Fall through to Open-Meteo geocoding
+  }
+
+  // 2. Supplement or fallback with Open-Meteo Geocoding
+  if (results.length < 4 && clean.length >= 2) {
+    try {
+      const omUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(clean)}&count=8&language=en&format=json`;
+      const res = await fetch(omUrl, { signal: controller.signal });
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data?.results)) {
+          for (const item of data.results) {
+            const village = cleanPlacePart(item.name);
+            const district = cleanPlacePart(item.admin2 || contextDistrict);
+            const state = cleanPlacePart(item.admin1 || contextState);
+            const displayName =
+              formatVillageDistrictState(village, district, state) ||
+              [item.name, item.country].filter(Boolean).join(', ');
+
+            pushUnique({
+              id: `om-${item.id ?? `${item.latitude}-${item.longitude}`}`,
+              name: village || String(item.name ?? ''),
+              village: village || undefined,
+              district: district || undefined,
+              state: state || undefined,
+              admin1: state || undefined,
+              country: item.country,
+              displayName,
+              latitude: Number(item.latitude),
+              longitude: Number(item.longitude),
+            });
+          }
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  window.clearTimeout(timer);
+  return results.slice(0, 8);
+}
+
+/**
+ * Reverse-geocode coordinates into structured Village, District, and State.
+ */
+export async function reverseGeocodeDetails(
+  lat: number,
+  lon: number
+): Promise<{ name: string; village?: string; district?: string; state?: string }> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 6500);
+
+  // 1. Try OpenStreetMap Nominatim for exact Indian village/district/state
+  try {
+    const url = `https://nominatim.openstreetmap.org/reverse?format=json&addressdetails=1&zoom=14&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`;
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: { Accept: 'application/json' },
+    });
+    if (res.ok) {
+      const data = await res.json();
+      const addr = data?.address ?? {};
+      const village = cleanPlacePart(
+        addr.village ||
+          addr.hamlet ||
+          addr.town ||
+          addr.suburb ||
+          addr.city ||
+          addr.municipality
+      );
+      const district = cleanPlacePart(addr.state_district || addr.district || addr.county);
+      const state = cleanPlacePart(addr.state);
+      const formatted = formatVillageDistrictState(village, district, state);
+      if (formatted) {
+        window.clearTimeout(timer);
+        return {
+          name: formatted,
+          village: village || undefined,
+          district: district || undefined,
+          state: state || undefined,
+        };
+      }
+    }
+  } catch {
+    // Fall through to BigDataCloud
+  }
+
+  // 2. Fallback to BigDataCloud reverse geocoder
   try {
     const url = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&localityLanguage=en`;
     const res = await fetch(url, { signal: controller.signal });
     if (res.ok) {
       const data = await res.json();
-      const city = data.locality || data.city || data.principalSubdivision || '';
-      const state = data.principalSubdivision || '';
-      if (city && state && city !== state) return `${city}, ${state}`;
-      if (city) return city;
-      if (state) return state;
+      const village = cleanPlacePart(data.locality || data.city);
+      const adminList = Array.isArray(data?.localityInfo?.administrative)
+        ? data.localityInfo.administrative
+        : [];
+      const distEntry = adminList.find(
+        (entry: { description?: string; name?: string }) =>
+          /district/i.test(String(entry?.description ?? '')) ||
+          /district/i.test(String(entry?.name ?? ''))
+      );
+      const district = cleanPlacePart(distEntry?.name || data.city);
+      const state = cleanPlacePart(data.principalSubdivision);
+      const formatted = formatVillageDistrictState(village, district, state);
+      if (formatted) {
+        window.clearTimeout(timer);
+        return {
+          name: formatted,
+          village: village || undefined,
+          district: district || undefined,
+          state: state || undefined,
+        };
+      }
     }
   } catch {
     // Fall through to coordinate string
   } finally {
     window.clearTimeout(timer);
   }
-  return `${lat.toFixed(2)}°N, ${lon.toFixed(2)}°E`;
+
+  return { name: `${lat.toFixed(3)}°N, ${lon.toFixed(3)}°E` };
+}
+
+export async function reverseGeocode(lat: number, lon: number): Promise<string> {
+  const details = await reverseGeocodeDetails(lat, lon);
+  return details.name;
 }
 
 /**
@@ -160,20 +314,23 @@ export async function fetchLiveWeather(location: LiveLocation): Promise<LiveWeat
 }
 
 /**
- * Request live device GPS location via browser geolocation API.
+ * Request live device GPS location via browser geolocation API with Village, District, State.
  */
 export async function getDeviceLiveLocation(): Promise<LiveLocation> {
   if (typeof navigator === 'undefined' || !navigator.geolocation) {
-    throw new Error('Location access is not supported on this device. Please search your village or city below.');
+    throw new Error('Location access is not supported on this device. Please select your State, District, and Village below.');
   }
 
   return new Promise((resolve, reject) => {
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
         const { latitude, longitude } = pos.coords;
-        const name = await reverseGeocode(latitude, longitude);
+        const details = await reverseGeocodeDetails(latitude, longitude);
         resolve({
-          name,
+          name: details.name,
+          village: details.village,
+          district: details.district,
+          state: details.state,
           latitude,
           longitude,
           isLiveGps: true,
@@ -183,13 +340,13 @@ export async function getDeviceLiveLocation(): Promise<LiveLocation> {
         if (err.code === err.PERMISSION_DENIED) {
           reject(
             new Error(
-              'Location permission was blocked. Please allow location in your browser or search any village/city below.'
+              'Location permission was blocked. Please allow location in your browser or select State, District, and Village below.'
             )
           );
         } else if (err.code === err.TIMEOUT) {
-          reject(new Error('GPS took too long. Please try again or search your city below.'));
+          reject(new Error('GPS took too long. Please try again or pick your village below.'));
         } else {
-          reject(new Error('Could not read GPS location. Please search your village or city below.'));
+          reject(new Error('Could not read GPS location. Please select your State, District, and Village below.'));
         }
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }

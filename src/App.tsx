@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { APIProvider } from '@vis.gl/react-google-maps';
 import {
   Activity,
   ArrowLeft,
@@ -134,6 +135,15 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [locationPickerOpen, setLocationPickerOpen] = useState(false);
+  const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
+
+  const mapsApiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY?.trim() ?? '';
+
+  useEffect(() => {
+    const onQuotaExceeded = () => setMapsQuotaExceeded(true);
+    window.addEventListener('gmp-quota-exceeded', onQuotaExceeded);
+    return () => window.removeEventListener('gmp-quota-exceeded', onQuotaExceeded);
+  }, []);
 
   const [liveLocation, setLiveLocation] = useState<LiveLocation>(() =>
     loadStored(LOCATION_STORAGE_KEY, DEFAULT_LOCATION)
@@ -354,8 +364,24 @@ export default function App() {
     { id: 'my-ads', label: myAdsLabel },
   ];
 
-  return (
+  const appContent = (
     <div className="min-h-screen bg-[#F5F8F5] text-[#0F172A] flex flex-col">
+      {mapsQuotaExceeded && (
+        <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm no-print">
+          <span>
+            Google Maps Platform quota reached. If you are the app owner, visit{' '}
+            <a
+              href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline font-semibold text-amber-950 hover:text-amber-800"
+            >
+              maps developer site
+            </a>{' '}
+            for instructions to update your account.
+          </span>
+        </div>
+      )}
       <PrintableReport
         inputs={inputs}
         prediction={prediction}
@@ -819,6 +845,9 @@ export default function App() {
               t={t}
               onOpenClusterTab={() => navigateTo('clusters')}
               onOpenLocationPicker={() => setLocationPickerOpen(true)}
+              liveLocation={liveLocation}
+              liveWeather={liveWeather}
+              onSelectLocation={handleSelectLiveLocation}
             />
           )}
 
@@ -965,11 +994,26 @@ export default function App() {
 
       <LocationPickerModal
         open={locationPickerOpen}
-        currentName={liveLocation.name}
+        currentLocation={liveLocation}
         language={language}
         onClose={() => setLocationPickerOpen(false)}
         onSelectLocation={handleSelectLiveLocation}
       />
     </div>
+  );
+
+  if (!mapsApiKey) {
+    return appContent;
+  }
+
+  return (
+    <APIProvider
+      apiKey={mapsApiKey}
+      libraries={['marker']}
+      language={language === 'kn' ? 'kn' : language === 'hi' ? 'hi' : 'en'}
+      region="IN"
+    >
+      {appContent}
+    </APIProvider>
   );
 }

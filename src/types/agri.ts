@@ -34,6 +34,9 @@ export type CropType =
 
 export interface LiveLocation {
   name: string;
+  village?: string;
+  district?: string;
+  state?: string;
   latitude: number;
   longitude: number;
   isLiveGps?: boolean;
