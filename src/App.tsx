@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Analytics } from '@vercel/analytics/react';
+import { SpeedInsights } from '@vercel/speed-insights/react';
 import { APIProvider } from '@vis.gl/react-google-maps';
-import { Analytics } from '@vercel/analytics/react';
 import {
   Activity,
   ArrowLeft,
@@ -1003,6 +1003,7 @@ export default function App() {
       />
 
       <Analytics />
+      <SpeedInsights />
     </div>
   );
 
@@ -1011,6 +1012,7 @@ export default function App() {
       <>
         {appContent}
         <Analytics />
+        <SpeedInsights />
       </>
     );
   }
@@ -1026,6 +1028,7 @@ export default function App() {
         {appContent}
       </APIProvider>
       <Analytics />
+      <SpeedInsights />
     </>
   );
 }
