@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { APIProvider } from '@vis.gl/react-google-maps';
+import { Analytics } from '@vercel/analytics/react';
 import {
   Activity,
   ArrowLeft,
@@ -999,6 +1000,8 @@ export default function App() {
         onClose={() => setLocationPickerOpen(false)}
         onSelectLocation={handleSelectLiveLocation}
       />
+
+      <Analytics />
     </div>
   );
 
