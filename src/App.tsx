@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Analytics } from '@vercel/analytics/react';
 import { APIProvider } from '@vis.gl/react-google-maps';
 import {
   Activity,
@@ -1003,17 +1004,25 @@ export default function App() {
   );
 
   if (!mapsApiKey) {
-    return appContent;
+    return (
+      <>
+        {appContent}
+        <Analytics />
+      </>
+    );
   }
 
   return (
-    <APIProvider
-      apiKey={mapsApiKey}
-      libraries={['marker']}
-      language={language === 'kn' ? 'kn' : language === 'hi' ? 'hi' : 'en'}
-      region="IN"
-    >
-      {appContent}
-    </APIProvider>
+    <>
+      <APIProvider
+        apiKey={mapsApiKey}
+        libraries={['marker']}
+        language={language === 'kn' ? 'kn' : language === 'hi' ? 'hi' : 'en'}
+        region="IN"
+      >
+        {appContent}
+      </APIProvider>
+      <Analytics />
+    </>
   );
 }
